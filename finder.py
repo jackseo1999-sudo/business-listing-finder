@@ -1,30 +1,47 @@
 
-from ddgs import DDGS
 import csv
+import json
+import os
 import time
+from ddgs import DDGS
 
-# Yahan apna niche aur country change kar sakte ho
-NICHE = "Roofing"
-COUNTRY = "Australia"
+# Read campaign settings
+with open("config.json", "r", encoding="utf-8") as file:
+    config = json.load(file)
 
-SEARCH_QUERIES = [
-    f"free business listing sites {COUNTRY}",
-    f"{NICHE} business directory {COUNTRY}",
-    f"submit your business free {COUNTRY}",
-    f"free company directory {COUNTRY}",
-    f"add business listing {COUNTRY}"
-]
+COUNTRY = config["country"]
+NICHE = config["niche"]
+WEBSITE_TYPE = config["website_type"]
+DAILY_LIMIT = int(config["daily_results"])
+
+SEARCH_QUERIES = config["search_queries"]
 
 results = {}
+os.makedirs("results", exist_ok=True)
+
+print("Starting SEO Website Finder...")
+print("Country:", COUNTRY)
+print("Niche:", NICHE)
+print("Type:", WEBSITE_TYPE)
 
 with DDGS() as ddgs:
     for query in SEARCH_QUERIES:
-        print("Searching:", query)
+
+        if len(results) >= DAILY_LIMIT:
+            break
+
+        search_query = f"{query} {COUNTRY}"
+
+        print("Searching:", search_query)
 
         try:
-            search_results = ddgs.text(query, max_results=10)
+            search_results = ddgs.text(
+                search_query,
+                max_results=30
+            )
 
             for item in search_results:
+
                 url = item.get("href", "").strip()
 
                 if not url or url in results:
@@ -32,21 +49,45 @@ with DDGS() as ddgs:
 
                 results[url] = {
                     "title": item.get("title", ""),
-                    "url": url,
-                    "niche": NICHE,
+                    "website_url": url,
+                    "description": item.get("body", ""),
                     "country": COUNTRY,
-                    "listing_type": "Needs manual verification"
+                    "niche": NICHE,
+                    "website_type": WEBSITE_TYPE,
+                    "link_preference": config["link_preference"],
+                    "free_status": "Needs manual verification",
+                    "submission_url": "",
+                    "contact_email": ""
                 }
+
+                if len(results) >= DAILY_LIMIT:
+                    break
 
             time.sleep(2)
 
         except Exception as error:
             print("Search error:", error)
 
-with open("business_listings.csv", "w", newline="", encoding="utf-8") as file:
-    fields = ["title", "url", "niche", "country", "listing_type"]
+filename = "results/travel_india_results.csv"
+
+fields = [
+    "title",
+    "website_url",
+    "description",
+    "country",
+    "niche",
+    "website_type",
+    "link_preference",
+    "free_status",
+    "submission_url",
+    "contact_email"
+]
+
+with open(filename, "w", newline="", encoding="utf-8-sig") as file:
     writer = csv.DictWriter(file, fieldnames=fields)
     writer.writeheader()
     writer.writerows(results.values())
 
-print(f"Done! Found {len(results)} unique search results.")
+print("Search completed!")
+print("Total unique websites:", len(results))
+print("CSV saved at:", filename)
